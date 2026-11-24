@@ -1,12 +1,14 @@
-
 <!DOCTYPE html>
 <html lang="ms">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Dashboard Kurikulum - SK Pekan Tenom</title>
+    <title>Dashboard Kurikulum SKPTEN - SKPT Digital</title>
+    <meta name="description" content="Dashboard pengurusan kurikulum profesional dan interaktif untuk SKPTEN (SK Pekan Tenom), menampilkan sinkronisasi data masa nyata dan wawasan dipacu AI menggunakan Gemini." />
+    <meta property="og:title" content="Dashboard Kurikulum SKPTEN" />
+    <meta property="og:description" content="Dashboard pengurusan kurikulum profesional dan interaktif untuk SKPTEN (SK Pekan Tenom), menampilkan sinkronisasi data masa nyata dan wawasan dipacu AI menggunakan Gemini." />
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <style>
       body {
         font-family: 'Poppins', sans-serif;
@@ -38,30 +40,21 @@
         to { opacity: 1; transform: translateY(0); }
       }
 
-      /* Animasi Terapung */
       @keyframes float {
         0% { transform: translateY(0px); }
         50% { transform: translateY(-8px); }
         100% { transform: translateY(0px); }
       }
 
-      /* Animasi Imbasan Cahaya Penuh dengan Pertukaran Warna merentasi lebar penuh */
       @keyframes full-shimmer {
         0% { 
           transform: translateX(-150%) skewX(-25deg); 
           filter: hue-rotate(0deg) brightness(1.2);
           opacity: 0;
         }
-        15% {
-          opacity: 1;
-        }
-        50% {
-          filter: hue-rotate(180deg) brightness(1.8);
-          opacity: 1;
-        }
-        85% {
-          opacity: 1;
-        }
+        15% { opacity: 1; }
+        50% { filter: hue-rotate(180deg) brightness(1.8); opacity: 1; }
+        85% { opacity: 1; }
         100% { 
           transform: translateX(400%) skewX(-25deg); 
           filter: hue-rotate(360deg) brightness(1.2);
@@ -69,27 +62,15 @@
         }
       }
 
-      /* Animasi Denyutan Glow */
-      @keyframes glow-pulse {
-        0%, 100% { filter: drop-shadow(0 0 15px rgba(59, 130, 246, 0.4)); opacity: 0.6; }
-        50% { filter: drop-shadow(0 0 30px rgba(59, 130, 246, 0.8)); opacity: 1; }
-      }
-
-      .animate-fade-in {
-        animation: fadeInUp 0.8s ease-out forwards;
-      }
-
-      .animate-logo-float {
-        animation: float 4s ease-in-out infinite;
-      }
-
+      .animate-fade-in { animation: fadeInUp 0.8s ease-out forwards; }
+      .animate-logo-float { animation: float 4s ease-in-out infinite; }
+      
       .global-shimmer-effect {
         position: absolute;
         top: 0;
         left: 0;
         width: 35%;
         height: 100%;
-        /* Gradient berwarna: Biru -> Sian -> Ungu -> Pink */
         background: linear-gradient(
           to right,
           transparent 0%,
@@ -100,30 +81,14 @@
           rgba(59, 130, 246, 0.05) 90%,
           transparent 100%
         );
-        /* Durasi 5 saat */
         animation: full-shimmer 5s infinite linear;
         pointer-events: none;
-        z-index: 50; /* Letakkan di atas semua kandungan header */
-      }
-
-      .animate-glow-pulse {
-        animation: glow-pulse 3s ease-in-out infinite;
+        z-index: 50;
       }
     </style>
-  <script type="importmap">
-{
-  "imports": {
-    "react/": "https://esm.sh/react@^19.2.4/",
-    "react": "https://esm.sh/react@^19.2.4",
-    "@google/genai": "https://esm.sh/@google/genai@^1.38.0",
-    "react-dom/": "https://esm.sh/react-dom@^19.2.4/"
-  }
-}
-</script>
-<link rel="stylesheet" href="/index.css">
-</head>
+  </head>
   <body>
     <div id="root"></div>
-  <script type="module" src="/index.tsx"></script>
-</body>
+    <script type="module" src="/index.tsx"></script>
+  </body>
 </html>

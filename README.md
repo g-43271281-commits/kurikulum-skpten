@@ -1,20 +1,32 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
-</div>
+# 🚀 Dashboard Kurikulum SK Pekan Tenom (SKPT)
 
-# Run and deploy your AI Studio app
+Dashboard pengurusan kurikulum profesional dan interaktif untuk SKPT, menampilkan sinkronisasi data masa nyata (melalui Google Sheets) dan wawasan akademik yang dipacu oleh AI (Google Gemini API).
 
-This contains everything you need to run your app locally.
+## ✨ Ciri-ciri Utama
+- **Sinkronisasi Google Sheets**: Data Takwim, Program, dan PBD dikemas kini secara automatik.
+- **Wawasan AI (Cgu Din AI)**: Ringkasan eksekutif dan analisis kualiti akademik menggunakan model Gemini.
+- **Galeri Aktiviti**: Paparan visual program sekolah secara dinamik.
+- **Konsultasi AI**: Sembang interaktif untuk bantuan pengurusan kurikulum.
+- **Statistik Masa Nyata**: Paparan KPI MTM dan kualiti TP5/TP6 secara automatik.
 
-View your app in AI Studio: https://ai.studio/apps/drive/160tNyMxqXbwQZVgl3_fn3dHanvsdzNZQ
+## 🛠️ Teknologi
+- **Frontend**: React 19, TypeScript, Tailwind CSS
+- **AI Engine**: @google/genai (Gemini 3 Flash)
+- **Data Source**: Google Sheets CSV API
+- **Bundler**: Vite
 
-## Run Locally
+## 🚀 Cara Menjalankan Secara Lokal
 
-**Prerequisites:**  Node.js
+1. Klon repositori ini.
+2. Pasang dependensi:
+   ```bash
+   npm install
+   ```
+3. Tetapkan kunci API Gemini dalam persekitaran (environment) anda sebagai `API_KEY`.
+4. Jalankan aplikasi:
+   ```bash
+   npm run dev
+   ```
 
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+---
+**Disediakan oleh Unit Kurikulum SK Pekan Tenom - Digital Core 2026**

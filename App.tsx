@@ -1,125 +1,314 @@
-
-import React, { useState, useEffect } from 'react';
-import { TakwimEvent, ProgramActivity } from './types';
-import { fetchTakwim, fetchPrograms } from './services/csvService';
-import { TAKWIM_CSV_URL, PROGRAMS_CSV_URL } from './constants';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { TakwimEvent, ProgramActivity, DashboardView, TeacherRecord, PBDRecord, AdminSession, DataSyncStatus } from './types';
+import { fetchTakwimWithStatus, fetchProgramsWithStatus, fetchFolderImages, fetchTeachers, fetchPBD } from './services/csvService';
+import { formatKLTimestamp } from './services/internalIntelligenceEngine';
+import { evaluateAdminAccess, isAdminUrlActive } from './services/adminAuthService';
+import { TAKWIM_CSV_URL, PROGRAMS_CSV_URL, FOLDER_IMAGES_CSV_URL, TEACHERS_CSV_URL, PBD_2025_CSV_URL } from './constants';
 import DashboardHeader from './components/DashboardHeader';
 import QuickAccess from './components/QuickAccess';
 import TakwimCard from './components/TakwimCard';
 import ProgramsTable from './components/ProgramsTable';
 import AIInsights from './components/AIInsights';
 import PPPMTeras from './components/PPPMTeras';
-import PanitiaStatus from './components/PanitiaStatus';
+import Announcements from './components/Announcements';
+import TeacherPortals from './components/TeacherPortals';
+import ActivityGallery from './components/ActivityGallery';
+import AIConsultant from './components/AIConsultant';
+import StatCards from './components/StatCards';
+import CartaOrganisasi from './components/CartaOrganisasi';
+import EOPRKurikulum from './components/EOPRKurikulum';
+import PanitiaPage from './components/PanitiaPage';
+import TakwimPage from './components/TakwimPage';
+import BukuPengurusan from './components/BukuPengurusan';
+import SenaraiGuru from './components/SenaraiGuru';
+import Mukadimah from './components/Mukadimah';
+import PBD2025Page from './components/PBD2025Page';
+import RPMKurikulumPage from './components/RPMKurikulumPage';
+import AdminLogin from './components/admin/AdminLogin';
+import AdminControlCenter from './components/admin/AdminControlCenter';
 
 const App: React.FC = () => {
+  const [currentView, setCurrentView] = useState<DashboardView>(() => (isAdminUrlActive() ? 'admin' : 'dashboard'));
+  const [adminSession, setAdminSession] = useState<AdminSession | null>(null);
   const [takwimEvents, setTakwimEvents] = useState<TakwimEvent[]>([]);
   const [programs, setPrograms] = useState<ProgramActivity[]>([]);
-  const [loadingTakwim, setLoadingTakwim] = useState(true);
-  const [loadingPrograms, setLoadingPrograms] = useState(true);
+  const [teachers, setTeachers] = useState<TeacherRecord[]>([]);
+  const [pbd2025Data, setPbd2025Data] = useState<PBDRecord[]>([]);
+  const [folderImages, setFolderImages] = useState<{url: string, name: string, dateStr?: string}[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [galleryLoading, setGalleryLoading] = useState(false);
+  const [dataStatus, setDataStatus] = useState<DataSyncStatus>('live');
+  const [lastDataUpdatedKL, setLastDataUpdatedKL] = useState<string | null>(null);
+  const [dataErrorMessage, setDataErrorMessage] = useState<string | undefined>(undefined);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    const CACHE_KEY = 'skpt_hybrid_curriculum_cache_v2';
+    try {
+      const [takwimRes, programsRes, imagesData, teachersData, pbdData] = await Promise.all([
+        fetchTakwimWithStatus(TAKWIM_CSV_URL),
+        fetchProgramsWithStatus(PROGRAMS_CSV_URL),
+        fetchFolderImages(FOLDER_IMAGES_CSV_URL),
+        fetchTeachers(TEACHERS_CSV_URL),
+        fetchPBD(PBD_2025_CSV_URL)
+      ]);
+
+      const nowKL = formatKLTimestamp(new Date());
+
+      if (takwimRes.ok && programsRes.ok) {
+        setTakwimEvents(takwimRes.data);
+        setPrograms(programsRes.data);
+        setDataStatus('live');
+        setLastDataUpdatedKL(nowKL);
+        setDataErrorMessage(undefined);
+
+        try {
+          if (typeof window !== 'undefined' && window.localStorage) {
+            window.localStorage.setItem(
+              CACHE_KEY,
+              JSON.stringify({
+                updatedAtKL: nowKL,
+                takwim: takwimRes.data.map((e) => ({ ...e, date: e.date.toISOString() })),
+                programs: programsRes.data.map((p) => ({ ...p, date: p.date.toISOString() })),
+              })
+            );
+          }
+        } catch {
+          // ignore localStorage quota errors
+        }
+      } else {
+        let restoredFromCache = false;
+        try {
+          if (typeof window !== 'undefined' && window.localStorage) {
+            const rawCache = window.localStorage.getItem(CACHE_KEY);
+            if (rawCache) {
+              const parsed = JSON.parse(rawCache);
+              const cachedTakwim: TakwimEvent[] = Array.isArray(parsed.takwim)
+                ? parsed.takwim.map((e: any) => ({ ...e, date: new Date(e.date) }))
+                : [];
+              const cachedPrograms: ProgramActivity[] = Array.isArray(parsed.programs)
+                ? parsed.programs.map((p: any) => ({ ...p, date: new Date(p.date) }))
+                : [];
+
+              setTakwimEvents(takwimRes.ok ? takwimRes.data : cachedTakwim);
+              setPrograms(programsRes.ok ? programsRes.data : cachedPrograms);
+              setDataStatus('cached-stale');
+              setLastDataUpdatedKL(parsed.updatedAtKL || nowKL);
+              setDataErrorMessage(takwimRes.errorMessage || programsRes.errorMessage);
+              restoredFromCache = true;
+            }
+          }
+        } catch {
+          restoredFromCache = false;
+        }
+
+        if (!restoredFromCache) {
+          setTakwimEvents(takwimRes.data);
+          setPrograms(programsRes.data);
+          setDataStatus('error');
+          setLastDataUpdatedKL(null);
+          setDataErrorMessage(takwimRes.errorMessage || programsRes.errorMessage || 'Gagal memuatkan data Google Sheets.');
+        }
+      }
+
+      setFolderImages(imagesData);
+      setTeachers(teachersData);
+      setPbd2025Data(pbdData);
+      setLoading(false);
+    } catch (error) {
+      console.error("Data load failed:", error);
+      setDataStatus('error');
+      setDataErrorMessage(error instanceof Error ? error.message : 'Ralat sambungan rangkaian.');
+      setLoading(false);
+    }
+  }, []);
+
+  const refreshGallery = useCallback(async (silent = false) => {
+    if (!silent) setGalleryLoading(true);
+    try {
+      const imagesData = await fetchFolderImages(FOLDER_IMAGES_CSV_URL);
+      if (imagesData.length > 0) {
+        setFolderImages((prev) => {
+          const prevSig = prev.map((img) => `${img.url}|${img.dateStr || ''}|${img.name}`).join('\n');
+          const nextSig = imagesData.map((img) => `${img.url}|${img.dateStr || ''}|${img.name}`).join('\n');
+          return prevSig === nextSig ? prev : imagesData;
+        });
+      }
+    } catch (error) {
+      console.error("Gallery refresh failed:", error);
+    } finally {
+      if (!silent) setGalleryLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const loadData = async () => {
-      try {
-        const takwimData = await fetchTakwim(TAKWIM_CSV_URL);
-        setTakwimEvents(takwimData);
-        setLoadingTakwim(false);
+    loadData();
+  }, [loadData]);
 
-        const programsData = await fetchPrograms(PROGRAMS_CSV_URL);
-        setPrograms(programsData);
-        setLoadingPrograms(false);
-      } catch (error) {
-        console.error("Data load failed:", error);
-        setLoadingTakwim(false);
-        setLoadingPrograms(false);
+  // Semakan automatik Sorotan Berita setiap 5 minit ketika portal dibuka
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      refreshGallery(true);
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(intervalId);
+  }, [refreshGallery]);
+
+  const navigateToView = useCallback((view: DashboardView) => {
+    setCurrentView(view);
+    if (typeof window !== 'undefined') {
+      if (view === 'admin') {
+        if (!isAdminUrlActive()) {
+          window.location.hash = 'admin';
+        }
+      } else if (isAdminUrlActive()) {
+        const cleanUrl = window.location.pathname.toLowerCase().startsWith('/admin') ? '/' : `${window.location.pathname}${window.location.search}`;
+        window.history.pushState(null, '', cleanUrl);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const handleRouteChange = () => {
+      if (isAdminUrlActive()) {
+        setCurrentView('admin');
+      } else {
+        setCurrentView((prev) => (prev === 'admin' ? 'dashboard' : prev));
       }
     };
-    loadData();
+    window.addEventListener('hashchange', handleRouteChange);
+    window.addEventListener('popstate', handleRouteChange);
+    return () => {
+      window.removeEventListener('hashchange', handleRouteChange);
+      window.removeEventListener('popstate', handleRouteChange);
+    };
   }, []);
+
+  const globalStats = useMemo(() => {
+    const totalEvents = takwimEvents.length;
+    const now = new Date();
+    const currentMonthEvents = takwimEvents.filter(e => e.date.getMonth() === now.getMonth() && e.date.getFullYear() === now.getFullYear()).length;
+    const uniqueUnits = new Set(takwimEvents.map(e => e.unit)).size;
+    const upcomingEvents = takwimEvents.filter(e => e.date >= now).length;
+
+    return [
+      { label: 'Aktiviti Kurikulum', value: totalEvents.toLocaleString(), grow: 'Total', desc: 'Program Terjadual Unit Kurikulum 2026', color: 'from-slate-600 to-slate-800' },
+      { label: 'Fokus Bulan Ini', value: currentMonthEvents.toString(), grow: 'Semasa', desc: `Aktiviti Kurikulum Bulan Ini`, color: 'from-blue-600 to-blue-800' },
+      { label: 'Unit / Panitia', value: uniqueUnits.toString(), grow: 'Aktif', desc: `Unit Terlibat Dalam Kurikulum`, color: 'from-emerald-600 to-emerald-800' },
+      { label: 'Program Mendatang', value: upcomingEvents.toString(), grow: 'Next', desc: `Baki Aktiviti Perlu Dilaksana`, color: 'from-purple-600 to-purple-800' },
+    ];
+  }, [takwimEvents]);
+
+  const adminAccess = evaluateAdminAccess(adminSession);
+
+  if (currentView === 'admin') {
+    if (adminAccess.allowed && adminSession) {
+      return (
+        <AdminControlCenter
+          session={adminSession}
+          teachers={teachers}
+          pbdData={pbd2025Data}
+          takwimEvents={takwimEvents}
+          programs={programs}
+          folderImages={folderImages}
+          onBackToPublic={() => navigateToView('dashboard')}
+          onLogout={() => {
+            setAdminSession(null);
+            navigateToView('dashboard');
+          }}
+          onSessionExpired={() => setAdminSession(null)}
+        />
+      );
+    }
+
+    return (
+      <AdminLogin
+        currentSession={adminSession}
+        onLoginSuccess={(session) => setAdminSession(session)}
+        onSessionRejected={(session) => setAdminSession(session)}
+        onBackToPublic={() => navigateToView('dashboard')}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen pb-20 p-4 md:p-8 max-w-[1600px] mx-auto animate-fade-in">
       <DashboardHeader />
       
-      <main className="space-y-10">
-        {/* Navigation Section */}
+      <main className="space-y-12">
+        {/* QuickAccess and other views... */}
         <section>
-          <QuickAccess />
+           <QuickAccess onNavigate={(view) => setCurrentView(view)} currentView={currentView} />
+           {currentView === 'dashboard' && <div className="mt-7 lg:mt-8"><Announcements events={takwimEvents} loading={loading} /></div>}
         </section>
 
-        {/* Intelligence Section */}
-        <section className="w-full">
-          <AIInsights events={takwimEvents} loading={loadingTakwim} />
-        </section>
+        {currentView === 'dashboard' ? (
+          <>
+            <section className="animate-fade-in" style={{ animationDelay: '0.05s' }}><Mukadimah /></section>
+            <section className="animate-fade-in" style={{ animationDelay: '0.1s' }}><StatCards stats={globalStats} /></section>
+            <section className="animate-fade-in" style={{ animationDelay: '0.2s' }}><ActivityGallery folderImages={folderImages} loading={loading || galleryLoading} onRefresh={() => refreshGallery(false)} /></section>
+            <section className="animate-fade-in" style={{ animationDelay: '0.25s' }}>
+              <AIInsights
+                events={takwimEvents}
+                programs={programs}
+                loading={loading}
+                dataStatus={dataStatus}
+                lastDataUpdatedKL={lastDataUpdatedKL}
+                dataErrorMessage={dataErrorMessage}
+              />
+            </section>
+            <section id="takwim-seksyen" className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+              <div className="lg:col-span-8 flex flex-col"><TakwimCard events={takwimEvents} loading={loading} /></div>
+              <div className="lg:col-span-4 flex flex-col"><PPPMTeras /></div>
+            </section>
+            <section className="w-full"><ProgramsTable programs={programs} loading={loading} /></section>
+          </>
+        ) : currentView === 'pbd2025' ? (
+          <PBD2025Page data={pbd2025Data} loading={loading} onBack={() => setCurrentView('dashboard')} />
+        ) : currentView === 'takwim' ? (
+          <TakwimPage events={takwimEvents} loading={loading} onBack={() => setCurrentView('dashboard')} />
+        ) : currentView === 'carta' ? (
+          <CartaOrganisasi onBack={() => setCurrentView('dashboard')} />
+        ) : currentView === 'panitia' ? (
+          <PanitiaPage onBack={() => setCurrentView('dashboard')} />
+        ) : currentView === 'buku' ? (
+          <BukuPengurusan onBack={() => setCurrentView('dashboard')} />
+        ) : currentView === 'guru' ? (
+          <SenaraiGuru teachers={teachers} loading={loading} onBack={() => setCurrentView('dashboard')} />
+        ) : currentView === 'rpm2035' ? (
+          <RPMKurikulumPage
+            onBack={() => setCurrentView('dashboard')}
+            onNavigate={(view) => setCurrentView(view)}
+            takwimEvents={takwimEvents}
+            programs={programs}
+            pbdData={pbd2025Data}
+            teachers={teachers}
+            loading={loading}
+          />
+        ) : (
+          <EOPRKurikulum onBack={() => setCurrentView('dashboard')} folderImages={folderImages} />
+        )}
 
-        {/* Core Information Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-          {/* Takwim - 8/12 Width on Desktop */}
-          <div className="lg:col-span-8 flex flex-col">
-            <TakwimCard events={takwimEvents} loading={loadingTakwim} />
-          </div>
-          
-          {/* Teras PPPM - 4/12 Width on Desktop */}
-          <div className="lg:col-span-4 flex flex-col">
-            <PPPMTeras />
-          </div>
-        </div>
-
-        {/* Panitia Section */}
-        <section className="w-full">
-          <PanitiaStatus />
-        </section>
-
-        {/* Comprehensive Data Table Section */}
-        <section className="w-full">
-          <ProgramsTable programs={programs} loading={loadingPrograms} />
-        </section>
-
-        {/* Interactive Resource Section */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="group bg-white/80 backdrop-blur-md p-10 rounded-[2.5rem] border border-slate-200 shadow-sm hover:shadow-xl hover:bg-white transition-all duration-500 flex flex-col items-center text-center">
-             <div className="w-20 h-20 bg-blue-50 rounded-[2rem] flex items-center justify-center text-blue-600 mb-6 group-hover:bg-blue-600 group-hover:text-white transition-all duration-500 shadow-inner">
-                <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-                </svg>
-             </div>
-             <h3 className="text-2xl font-black text-slate-800 mb-3 tracking-tight">Buku Pengurusan</h3>
-             <p className="text-slate-500 mb-8 text-sm max-w-xs">Akses semua manual, panduan kurikulum, dan ketetapan sekolah bagi sesi 2026.</p>
-             <button className="bg-slate-900 hover:bg-blue-600 text-white font-bold py-4 px-10 rounded-2xl transition-all duration-300 shadow-xl shadow-slate-900/10 active:scale-95">
-               Muat Turun Dokumen
-             </button>
-          </div>
-
-          <div id="carta-organisasi" className="group bg-white/80 backdrop-blur-md p-10 rounded-[2.5rem] border border-slate-200 shadow-sm hover:shadow-xl hover:bg-white transition-all duration-500 flex flex-col items-center text-center">
-             <div className="w-20 h-20 bg-slate-100 rounded-[2rem] flex items-center justify-center text-slate-600 mb-6 group-hover:bg-indigo-600 group-hover:text-white transition-all duration-500 shadow-inner">
-                <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                </svg>
-             </div>
-             <h3 className="text-2xl font-black text-slate-800 mb-3 tracking-tight">Carta Organisasi</h3>
-             <p className="text-slate-500 mb-8 text-sm max-w-xs">Paparan interaktif struktur jawatankuasa dan profil kepimpinan unit kurikulum.</p>
-             <button className="bg-slate-900 hover:bg-indigo-600 text-white font-bold py-4 px-10 rounded-2xl transition-all duration-300 shadow-xl shadow-slate-900/10 active:scale-95">
-               Lihat Carta Penuh
-             </button>
-          </div>
-        </div>
+        <section className="w-full pt-8 border-t border-slate-100"><TeacherPortals /></section>
       </main>
 
-      <footer className="mt-24 pt-10 border-t border-slate-200">
-        <div className="flex flex-col md:flex-row justify-between items-center gap-6">
-          <div className="flex flex-col items-center md:items-start">
-             <p className="text-slate-500 text-sm font-medium">© 2026 Unit Kurikulum SK Pekan Tenom</p>
-             <p className="text-slate-400 text-[10px] uppercase tracking-[0.3em] mt-1 font-bold">Smart Management System 4.0</p>
-          </div>
-          <div className="flex items-center gap-8">
-              <div className="flex gap-1.5">
-                  <div className="w-1.5 h-1.5 rounded-full bg-blue-500"></div>
-                  <div className="w-1.5 h-1.5 rounded-full bg-red-500"></div>
-                  <div className="w-1.5 h-1.5 rounded-full bg-yellow-400"></div>
-              </div>
-              <p className="text-slate-300 text-xs font-bold tracking-widest italic">#inspirasicemerlang</p>
-          </div>
-        </div>
+      <footer className="mt-20 pt-10 border-t border-slate-200 text-center">
+         <p className="text-slate-500 text-[10px] font-black uppercase tracking-[0.4em]">UNIT KURIKULUM DIGITAL CORE 2026</p>
+         <p className="text-slate-400 text-[8px] font-bold uppercase tracking-widest mt-2">Sistem Integrasi: UNIKUR SKPTEN</p>
+         <div className="mt-4">
+           <a
+             href="#admin"
+             onClick={(e) => {
+               e.preventDefault();
+               navigateToView('admin');
+             }}
+             className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-[#1E40AF] transition-colors"
+           >
+             Admin Control Center
+           </a>
+         </div>
       </footer>
+
+      <AIConsultant />
     </div>
   );
 };
